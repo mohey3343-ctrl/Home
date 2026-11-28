@@ -135,7 +135,7 @@
   #content.locked .preset-row,
   #content.locked .cash-strip,
   #content.locked #settleAllElevatorShares,
-  #content.locked .tx-attach{ display:none !important; }
+  #content.locked label.tx-attach{ display:none !important; }   /* دبوس "إضافة مرفق" بس — المرفقات الموجودة بتفضل ظاهرة وتتفتح للكل */
   .ro-val{ font-family:'IBM Plex Mono'; font-weight:700; }
 
   .balance-hero{
@@ -845,7 +845,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-11-20b'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-11-28a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
