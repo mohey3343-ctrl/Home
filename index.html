@@ -775,6 +775,19 @@
   .acc-sel, .st-acc{ font-size:11.5px; padding:2px 4px; border-radius:6px; max-width:130px; }
   .hero-accs{ display:flex; flex-wrap:wrap; justify-content:center; gap:6px 12px; margin-top:8px; font-size:12px; color:#c9c4ee; }
   .hero-acc b{ color:#fff; font-size:13px; }
+  button.hero-acc{ background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.2); border-radius:999px; padding:3px 10px; color:#c9c4ee; font-family:inherit; font-size:12px; cursor:pointer; }
+  .box-stmt{ background:#fff8ea; border:2px solid var(--lit-2); border-radius:14px; padding:12px 14px; margin-bottom:10px; }
+  .box-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:14px; }
+  .box-close{ border:1px solid var(--line); background:#fff; border-radius:8px; padding:4px 10px; font-family:inherit; font-weight:700; font-size:12px; color:var(--night); cursor:pointer; }
+  .box-bal{ font-size:14px; margin:6px 0 8px; }
+  .box-bal b{ font-size:26px; color:var(--night); }
+  .box-sub{ font-size:12px; color:var(--ink-soft); margin-bottom:4px; }
+  .box-row{ display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed #f0d9a8; font-size:13px; }
+  .box-note{ display:flex; flex-direction:column; }
+  .box-note small{ font-size:10.5px; color:var(--ink-soft); }
+  .box-row .in{ color:var(--good); font-weight:700; } .box-row .out{ color:var(--bad); font-weight:700; }
+  .box-total{ border-bottom:none; font-weight:700; }
+  .tx-run{ display:block; font-size:10px; color:var(--ink-soft); font-weight:400; text-align:left; }
   .hero-acc.neg b{ color:var(--warn-on-night); }
 
   /* ================= ورق الأبواب (كشف حساب لكل شقة — للطباعة بس) ================= */
@@ -859,7 +872,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-05a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-12a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -2057,6 +2070,57 @@ function showCollect(aptId, rid){
       </div>`);
     ov2.querySelector('#colShare').addEventListener('click', e=> shareStatementImage(r, e.currentTarget));
     ov2.querySelector('#colDone').addEventListener('click', ()=> closePopup('collectPopup'));
+  });
+}
+
+/* سداد التزام على العمارة (فاتورة مياه مثلًا): المبلغ + التاريخ + اتدفع من أنهي خزنة + الإيصال — في خطوة واحدة */
+function showCommitPay(cId){
+  if(!unlocked) return;
+  const c = (state.commitments||[]).find(x=> x.id===cId); if(!c) return;
+  const out = !c.aptId;                                   // التزام عام = فلوس خارجة من الخزنة
+  const suggested = commitmentSuggestedAmount(c) || '';
+  const bal = computeAccountBalances();
+  const ov = openPopup('commitPayPopup', popupHead('💳 سداد — ' + escapeHtml(c.note || COMMITMENT_TYPES[c.type])) + `
+    <div class="pp-sec">
+      <div class="pp-note">${escapeHtml(commitmentAptLabel(c))} · ${c.type==='once' ? 'الباقي ' + fmt(commitmentRemaining(c, currentMonth)) : 'المطلوب ' + fmt(suggested||0)}</div>
+      <label class="pp-field">💵 المبلغ
+        <input type="number" id="cpAmount" min="0" step="any" inputmode="decimal" value="${suggested}">
+      </label>
+      <div class="col-row">
+        <label class="pp-field">📅 التاريخ <input type="date" id="cpDate" value="${todayStr()}"></label>
+        <label class="pp-field">💼 ${out ? 'اتدفع من خزنة' : 'الفلوس مع'}
+          <select id="cpAcc"><option value="">— اختار —</option>${accountsList().map(a=> `<option value="${escapeHtml(a.id)}">${escapeHtml(accName(a.id))}${out ? ' (معاه ' + fmt(bal[a.id]||0) + ')' : ''}</option>`).join('')}</select>
+        </label>
+      </div>
+      <label class="pp-field">📎 الإيصال / الفاتورة (اختياري)
+        <input type="file" id="cpFile" accept="image/*,.pdf">
+      </label>
+      <div class="pp-actions"><button type="button" class="pp-btn" id="cpSave">✔ تسجيل السداد</button></div>
+    </div>`);
+  const amt = ov.querySelector('#cpAmount');
+  setTimeout(()=>{ amt.focus(); amt.select(); }, 50);
+  ov.querySelector('#cpSave').addEventListener('click', async e=>{
+    const btn = e.currentTarget;
+    const val = round2(amt.value);
+    const acc = ov.querySelector('#cpAcc').value;
+    if(!(val > 0)){ alert('اكتب المبلغ'); return; }
+    if(!validAcc(acc)){ alert(out ? 'اختار اتدفع من أنهي خزنة' : 'اختار الفلوس مع مين'); return; }
+    if(out && val > (bal[acc]||0) && !confirm('«' + accName(acc) + '» معاه ' + fmt(bal[acc]||0) + ' بس. تسجّل ' + fmt(val) + ' منها برضه؟')) return;
+    const rec = {acc, id: 'cp' + Date.now(), commitmentId: c.id, aptId: c.aptId, date: ov.querySelector('#cpDate').value || todayStr(), amount: val};
+    const file = ov.querySelector('#cpFile').files[0];
+    if(file){
+      btn.disabled = true; btn.textContent = '⏳ بيرفع الإيصال...';
+      const att = await resolveAttachmentFile(file);
+      btn.disabled = false; btn.textContent = '✔ تسجيل السداد';
+      if(att === undefined) return;                       // الرفع فشل وعايز يجرّب تاني
+      if(att) rec.attachment = att;
+    }
+    if(!state.commitmentPayments) state.commitmentPayments = [];
+    state.commitmentPayments.push(rec);
+    setCurAcc(acc);
+    closePopup('commitPayPopup');
+    persist(); renderAll();
+    showToast('✓ اتسجّل سداد ' + fmt(val) + ' جنيه ' + (out ? 'من' : 'في') + ' خزنة «' + accName(acc) + '»' + (rec.attachment ? ' مع الإيصال 📎' : ''));
   });
 }
 
@@ -3489,7 +3553,13 @@ function renderOverviewData(){
   balanceHero.classList.toggle('balance-neg', balance<0);
   const accBal = computeAccountBalances();
   balanceHero.innerHTML = `<span class="icon3d lg gold" style="margin-bottom:6px;">🏦</span><div class="lbl">رصيد الصندوق</div><div class="val num">${fmt(balance)} <span style="font-size:14px;font-weight:400">جنيه</span></div>
-    <div class="hero-accs">${accountsList().map(a=> `<span class="hero-acc ${accBal[a.id]<0?'neg':''}">${escapeHtml(accName(a.id))} <b class="num">${fmt(accBal[a.id]||0)}</b></span>`).join('')}</div>`;
+    <div class="hero-accs">${accountsList().map(a=> `<button type="button" class="hero-acc ${accBal[a.id]<0?'neg':''}" data-open-box="${escapeHtml(a.id)}">${escapeHtml(accName(a.id))} <b class="num">${fmt(accBal[a.id]||0)}</b></button>`).join('')}</div>`;
+  balanceHero.querySelectorAll('[data-open-box]').forEach(b=> b.addEventListener('click', ()=>{
+    fundAccFilter = b.dataset.openBox;
+    const tb = document.querySelector('#tabbar button[data-tab="fund"]');
+    if(tb) tb.click(); else { currentTab = 'fund'; renderAll(); }
+    window.scrollTo(0, 0);
+  }));
 
   const stats = document.getElementById('stats');
   stats.innerHTML = `
@@ -3720,7 +3790,7 @@ function tplElevatorFundBlock(){
 function tplCommitmentsBlock(){
   const commitments = (state.commitments||[]).filter(c=>!c.aptId);
   const selCount = commitments.filter(c=>selectedCommitIds.has(c.id)).length;
-  let html = tplKindReviewHint() + tplCashStrip('تاريخ السداد', 'commitDateInput');
+  let html = tplKindReviewHint();
   html += `<div style="display:flex; justify-content:space-between; align-items:center; margin:16px 0 8px; gap:8px; flex-wrap:wrap;">
       <div class="section-title" style="margin:0;">تقرير الالتزامات العامة على العمارة (ديون وفواتير قديمة بدون شقة)</div>
       ${commitments.length>0 ? `
@@ -3778,8 +3848,7 @@ function tplCommitmentsBlock(){
           </div>
           <div style="display:flex;align-items:center;gap:6px; flex-wrap:wrap;">
             ${rem>0||c.type==='monthly' ? `
-            <input type="number" class="amount-input commit-pay-amount" data-commit="${c.id}" placeholder="${fmt(suggested||0)}" style="width:70px;">
-            <button class="pill pay" data-commit-pay="${c.id}">سداد</button>` : ''}
+            <button class="pill pay" data-commit-pay="${c.id}">💳 سداد</button>` : ''}
             <button class="del" data-edit-commit="${c.id}" title="تعديل">✎</button>
             <button class="del" data-del-commit="${c.id}" title="حذف الالتزام">✕</button>
           </div>
@@ -4455,7 +4524,7 @@ function tplFund(){
         ${accountsList().map(a=> `<button type="button" class="acc-card ${fundAccFilter===a.id?'on':''} ${accBal[a.id]<0?'neg':''}" data-acc-filter="${escapeHtml(a.id)}" title="اعرض حركات الخزنة دي بس">
           <span class="acc-n">${escapeHtml(accName(a.id))}</span><b class="num">${fmt(accBal[a.id]||0)}</b></button>`).join('')}
       </div>
-      <div class="kind-hint" style="margin-top:6px;">اضغط على أي خزنة لعرض حركاتها بس في الدفتر.</div>
+      <div class="kind-hint" style="margin-top:6px;">👆 اضغط على أي خزنة تشوف معاها كام وجايين منين.</div>
     </div>`;
 
   html += `
@@ -4539,9 +4608,22 @@ function tplFund(){
         else if(le.to!==fa) ledgerEntries.splice(i, 1);
       } else if(le.acc!==fa) ledgerEntries.splice(i, 1);
     }
-    html += `<div class="note-strip" style="margin-bottom:8px;">بتشوف حركات «${escapeHtml(accName(fa))}» بس — رصيدها <b class="num">${fmt(accBal[fa]||0)}</b>. <button type="button" class="del" data-acc-filter="">اعرض الكل</button></div>`;
-  }
-  ledgerEntries.sort((a,b)=> a.date.localeCompare(b.date));
+    // كشف الخزنة: الرصيد ماشي حركة بحركة، و"اللي معاه دلوقتي جاي منين" = الحركات من آخر مرة الخزنة فضيت
+    ledgerEntries.sort((a,b)=> a.date.localeCompare(b.date) || (b.amount > 0) - (a.amount > 0));
+    let run = 0, lastZero = -1;
+    ledgerEntries.forEach((le, i)=>{ run = round2(run + le.amount); le.running = run; if(run <= 0) lastZero = i; });
+    const nowItems = ledgerEntries.slice(lastZero + 1);
+    html += `<div class="box-stmt">
+      <div class="box-head"><span>💼 خزنة <b>${escapeHtml(accName(fa))}</b></span>
+        <button type="button" class="box-close" data-acc-filter="">✕ كل الخزن</button></div>
+      <div class="box-bal">معاه دلوقتي <b class="num">${fmt(accBal[fa]||0)}</b> جنيه</div>
+      ${nowItems.length ? `<div class="box-sub">${lastZero >= 0 ? 'من آخر مرة اتسلّم منه كل اللي معاه (' + escapeHtml(ledgerEntries[lastZero].date) + ')، جاله:' : 'الفلوس دي جاية من:'}</div>
+        ${nowItems.map(le=> `<div class="box-row"><span class="box-note">${escapeHtml(le.note)}<small>${escapeHtml(le.date)}</small></span><span class="num ${le.amount<0?'out':'in'}">${le.amount<0?'-':'+'}${fmt(Math.abs(le.amount))}</span></div>`).join('')}
+        <div class="box-row box-total"><span>الإجمالي</span><span class="num">${fmt(accBal[fa]||0)}</span></div>`
+      : `<div class="box-sub">مفيش فلوس معاه دلوقتي.</div>`}
+    </div>
+    <div class="box-sub" style="margin:4px 2px 6px;">كل حركات الخزنة من الأول (والرصيد بعد كل حركة):</div>`;
+  } else ledgerEntries.sort((a,b)=> a.date.localeCompare(b.date));
   if(ledgerEntries.length===0) html += `<div class="empty">مفيش حركات لسه</div>`;
   ledgerEntries.forEach(le=>{
     let delAttr = '';
@@ -4569,7 +4651,7 @@ function tplFund(){
     const neutral = le.kind==='transfer' && !fundAccFilter;
     const amtHtml = neutral
       ? `<div class="tx-amt num" style="color:var(--ink-soft)">⇄ ${fmt(Math.abs(le.amount))}</div>`
-      : `<div class="tx-amt ${le.amount<0?'out':'in'} num">${le.amount<0?'-':'+'}${fmt(Math.abs(le.amount))}</div>`;
+      : `<div class="tx-amt ${le.amount<0?'out':'in'} num">${le.amount<0?'-':'+'}${fmt(Math.abs(le.amount))}${fundAccFilter && le.running !== undefined ? `<small class="tx-run">الرصيد ${fmt(le.running)}</small>` : ''}</div>`;
     html += `<div class="tx-row" data-q="${escapeHtml(searchText)}" data-amt="${neutral ? 0 : le.amount}" style="flex-wrap:wrap; gap:6px;"><div class="tx-main" style="flex:1; min-width:140px;"><div class="note">${escapeHtml(le.note)}</div>${dateEl}</div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${accEl}${attachHtml}${amtHtml}${delBtn}</div></div>`;
   });
   html += `</div>`;
@@ -5076,23 +5158,8 @@ function bindTabEvents(){
     if(commitDateInput) commitDateInput.addEventListener('change', ()=>{
       if(commitDateInput.value) collectDate = commitDateInput.value;
     });
-    document.querySelectorAll('[data-commit-pay]').forEach(btn=>{
-      btn.addEventListener('click', ()=>{
-        const cId = btn.dataset.commitPay;
-        const c = state.commitments.find(x=>x.id===cId);
-        if(!c) return;
-        const inp = document.querySelector(`.commit-pay-amount[data-commit="${cId}"]`);
-        const val = Number(inp.value) || commitmentSuggestedAmount(c);
-        if(val<=0) return;
-        if(!state.commitmentPayments) state.commitmentPayments=[];
-        state.commitmentPayments.push({acc: curAcc(), 
-          id:'cp'+Date.now(), commitmentId:cId, aptId:c.aptId,
-          date: collectDate, amount: val
-        });
-        if(c.aptId) noteCash(val, curAcc());
-        persist(); renderAll();
-      });
-    });
+    // 💳 سداد: بيفتح شاشة تسأل المبلغ والتاريخ واتدفع من أنهي خزنة، وتقدر ترفع الإيصال على طول
+    document.querySelectorAll('[data-commit-pay]').forEach(btn=> btn.addEventListener('click', ()=> showCommitPay(btn.dataset.commitPay)));
     const campaignForm = document.getElementById('campaignForm');
     if(campaignForm) campaignForm.addEventListener('submit', e=>{
       e.preventDefault();
