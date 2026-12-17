@@ -872,7 +872,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-12a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-17b'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -1019,6 +1019,9 @@ async function uploadAttachmentToDrive(att){
    5) السيرفر نفسه بيرفض أي حفظ بينقّص البيانات فجأة (شوف Code.gs). */
 
 const LOCAL_BACKUP_KEY = STORE_KEY + '::backup';
+// آخر نسخة اتعدّلت على الجهاز ده ولسه ما اتأكدش إنها وصلت لجوجل شيت.
+// بتتمسح بس بعد ما الحفظ ينجح — ولو فضلت موجودة، أول ما البرنامج يفتح بيقولك على الحركات اللي ما وصلتش بدل ما تضيع في صمت.
+const UNSAVED_KEY = STORE_KEY + '::unsaved';
 let lastSyncedRaw = null;
 let syncTimer = null;
 /* الرمز السري: مش محفوظ في البيانات ولا على الجهاز — السكريبت هو اللي بيتأكد منه.
@@ -1177,6 +1180,7 @@ async function loadState(){
     saveLocalBackup(r.value);
     setSyncStatus('🟢 متصل بجوجل شيت');
     migrateState();
+    setTimeout(checkUnsavedEdits, 0);
     return true;
   }
 
@@ -1416,6 +1420,7 @@ function migrateState(opts){
 let saveInFlight = false;
 let savePending = false;
 let pendingForce = false;
+let pinClearAfterSave = false; // القفل حصل والحفظ لسه شغّال: الرمز يفضل لحد ما الحفظ يخلص، وبعدين يتمسح
 
 async function persist(opts){
   opts = opts || {};
@@ -1432,6 +1437,9 @@ async function persist(opts){
   if(savePending){
     savePending = false;
     result = await persist(); // فيه تعديل جديد اتراكم وإحنا بنحفظ — نحفظ بأحدث نسخة دلوقتي
+  } else if(pinClearAfterSave && !unlocked){
+    adminPin = null;
+    pinClearAfterSave = false;
   }
   return result;
 }
@@ -1451,12 +1459,14 @@ async function persistNow(opts){
   saveLocalBackup(raw);
   // من غير الرمز السري (أجهزة السكان) مفيش أي كتابة على جوجل شيت خالص
   if(!adminPin) return false;
+  markUnsaved(raw);
   const prev = lastSyncedRaw;
   const base = prev ? hashStr(prev) : '';
   lastSyncedRaw = raw;
   setSyncStatus('🔄 بيحفظ...');
   try{
     await remoteSet('data', raw, opts.force, base);
+    clearUnsaved(raw);
     setSyncStatus('🟢 اتحفظ في جوجل شيت ' + new Date().toLocaleTimeString('ar-EG'));
     return true;
   }catch(e){
@@ -1486,6 +1496,7 @@ async function persistNow(opts){
       return false;
     }
     setSyncStatus('🟠 محفوظ على الجهاز بس — ' + e.message, true);
+    alert('⚠️ آخر تعديل ما وصلش لجوجل شيت (' + e.message + ').\nهو محفوظ على الموبايل ده بس — اضغط 🔄 تحديث عشان يتبعت تاني، ولو قفلت البرنامج هيسألك عليه أول ما يفتح.');
     return false;
   }
 }
@@ -1515,6 +1526,7 @@ async function refreshNow(btn){
     renderAll();
     setSyncStatus('🟢 اتحدّث من جوجل شيت ' + new Date().toLocaleTimeString('ar-EG'));
     showToast('✓ اتحدّث — دي آخر بيانات');
+    checkUnsavedEdits();
     checkAppVersion();
   } finally {
     if(btn){ btn.disabled = false; btn.textContent = label; }
@@ -1530,6 +1542,7 @@ async function reloadFromRemote(){
   saveLocalBackup(r.value);
   migrateState({noSave: true});
   renderAll();
+  checkUnsavedEdits();
   return true;
 }
 async function checkAppVersion(){
@@ -1539,6 +1552,84 @@ async function checkAppVersion(){
     const m = (await res.text()).match(/const APP_VERSION = '([^']+)'/);
     if(m && m[1] !== APP_VERSION && confirm('فيه نسخة جديدة من البرنامج على الموقع. تفتحها دلوقتي؟\n(هتحتاج تكتب الرمز السري تاني)')) location.reload();
   }catch(e){}
+}
+
+/* ---------------- حركات اتسجّلت على الجهاز وما وصلتش لجوجل شيت ----------------
+   قبل كده: لو الحفظ ما وصلش (النت، أو الموبايل اتقفل وهو بيحفظ)، أول ما البرنامج يفتح كان
+   بيجيب نسخة جوجل شيت ويكتبها فوق نسخة الجهاز — فالحركة تضيع من غير ما حد ياخد باله.
+   دلوقتي: آخر نسخة ما اتأكدش حفظها بتفضل على الجهاز، ولو فيها حركات فلوس مش موجودة في
+   جوجل شيت، البرنامج بيعرضها ويسألك ترجّعها ولا لأ. */
+const RECOVER_LISTS = [
+  ['expenses', 'مصروف'], ['fundLedger', 'حركة خزنة'], ['commitmentPayments', 'سداد التزام'],
+  ['elevatorSpends', 'صرف من الأسانسير'], ['transfers', 'نقل بين الخزن']
+];
+function markUnsaved(raw){
+  try{ localStorage.setItem(UNSAVED_KEY, JSON.stringify({at: new Date().toISOString(), raw: raw})); }catch(e){}
+}
+function readUnsaved(){
+  try{ const o = JSON.parse(localStorage.getItem(UNSAVED_KEY) || 'null'); return o && o.raw ? o : null; }catch(e){ return null; }
+}
+function clearUnsaved(raw){
+  try{
+    if(raw){ const u = readUnsaved(); if(u && u.raw !== raw) return; }   // فيه تعديل أحدث لسه ما اتحفظش
+    localStorage.removeItem(UNSAVED_KEY);
+  }catch(e){}
+}
+function logDeleted(key, rec){
+  if(!rec) return;
+  if(!Array.isArray(state.deletedLog)) state.deletedLog = [];
+  state.deletedLog.push({at: new Date().toISOString(), key: key, rec: rec});
+  if(state.deletedLog.length > 200) state.deletedLog.splice(0, state.deletedLog.length - 200);
+}
+function recoverLine(m){
+  const r = m.rec;
+  const what = m.key === 'transfers'
+    ? 'من ' + accName(r.from) + ' لـ ' + accName(r.to)
+    : (r.category || r.note || '') + (r.category && r.note ? ' — ' + r.note : '') + ' · ' + accName(accOf(r));
+  return '• ' + m.label + ' ' + fmt(Math.abs(Number(r.amount) || 0)) + ' جنيه — ' + what + ' (' + (r.date || '') + ')';
+}
+function checkUnsavedEdits(){
+  if(saveInFlight || savePending) return;
+  const u = readUnsaved();
+  if(!u || !state) return;
+  if(u.raw === lastSyncedRaw){ clearUnsaved(); return; }
+  const loc = safeParse(u.raw);
+  if(!validState(loc)){ clearUnsaved(); return; }
+  const gone = new Set((state.deletedLog || []).map(d=> d && d.rec && d.rec.id));   // اتمسحت بقصد من جهاز تاني — مانرجّعهاش
+  const missing = [];
+  RECOVER_LISTS.forEach(([key, label])=>{
+    const have = new Set((state[key] || []).map(r=> r && r.id));
+    (loc[key] || []).forEach(r=>{ if(r && r.id && !have.has(r.id) && !gone.has(r.id)) missing.push({key, label, rec: r}); });
+  });
+  if(!missing.length){ clearUnsaved(); return; }
+  showBlocker('فيه حركات ما اتحفظتش في جوجل شيت',
+    'الحركات دي اتسجّلت على الجهاز ده' + (u.at ? ' (آخر مرة ' + new Date(u.at).toLocaleString('ar-EG') + ')' : '') + ' بس ما وصلتش لجوجل شيت:\n\n'
+      + missing.map(recoverLine).join('\n') + '\n\nتحب ترجّعها وتتسجّل؟',
+    [
+      {label: '✔ رجّعها وسجّلها', onClick: async function(){
+        if(!adminPin){
+          const pin = prompt('الرمز السري');
+          if(!pin) return;
+          let res = null;
+          try{ res = await backendPost({action:'check', pin}); }catch(e){}
+          if(!res || !res.ok){ alert(res && res.error ? res.error : 'الرمز غلط'); return; }
+          adminPin = pin;
+          if(!unlocked) pinClearAfterSave = true;
+        }
+        missing.forEach(m=>{ if(!Array.isArray(state[m.key])) state[m.key] = []; state[m.key].push(m.rec); });
+        hideBlocker();
+        renderAll();
+        const ok = await persist();
+        renderAll();
+        if(ok) showToast('✓ رجعت ' + missing.length + ' حركة واتحفظت في جوجل شيت');
+      }},
+      {label: 'بعدين (اسألني تاني المرة الجاية)', onClick: hideBlocker},
+      {label: 'لأ، امسحها خالص', danger: true, onClick: function(){
+        if(!confirm('الحركات دي هتتمسح من الجهاز ده ومش هترجع. متأكد؟')) return;
+        clearUnsaved();
+        hideBlocker();
+      }}
+    ]);
 }
 
 /* ---------------- نسخة احتياطية يدوية (ملف على الموبايل/الكمبيوتر) ---------------- */
@@ -2416,6 +2507,13 @@ function showToast(msg){
   t.classList.add('show');
   clearTimeout(t._h);
   t._h = setTimeout(()=> t.classList.remove('show'), 3200);
+}
+/* مسح أي حركة فلوس لازم يتأكد الأول — قبل كده ضغطة غلط واحدة على ✕ كانت بتمسح المصروف من غير سؤال */
+function confirmDelete(what, rec){
+  if(!unlocked) return false;
+  const amt = fmt(Math.abs(Number(rec && rec.amount) || 0));
+  const desc = rec ? [rec.category, rec.note].filter(Boolean).join(' — ') : '';
+  return confirm('تمسح ' + what + ' ده (' + amt + ' جنيه' + (desc ? ' — ' + desc : '') + (rec && rec.date ? ' — ' + rec.date : '') + ')؟\nالمسح بيغيّر رصيد الخزنة.');
 }
 function curAcc(){ if(!validAcc(cashAcc)) cashAcc = defaultAccId(); return cashAcc; }
 function setCurAcc(id){
@@ -4875,6 +4973,7 @@ function bindTabEvents(){
   // تغيير خزنة حركة موجودة (من دفتر الصندوق أو المصروفات)
   document.querySelectorAll('[data-set-acc]').forEach(sel=> sel.addEventListener('change', ()=>{
     if(!unlocked || !validAcc(sel.value)) return;
+    if(!confirm('تنقل الحركة دي لخزنة «' + accName(sel.value) + '»؟\nرصيد الخزنتين هيتغيّر.')){ renderAll(); return; }
     const [kind, ...ref] = sel.dataset.setAcc.split('|');
     if(kind==='rcpt'){
       editPayment('g:' + ref[0], {acc: sel.value});
@@ -5248,6 +5347,9 @@ function bindTabEvents(){
     });
     document.querySelectorAll('[data-del-exp]').forEach(b=>{
       b.addEventListener('click', ()=>{
+        const rec = state.expenses.find(e=>e.id===b.dataset.delExp);
+        if(!rec || !confirmDelete('المصروف', rec)) return;
+        logDeleted('expenses', rec);
         state.expenses = state.expenses.filter(e=>e.id!==b.dataset.delExp);
         persist(); renderAll();
       });
@@ -5324,6 +5426,7 @@ function bindTabEvents(){
     }));
     document.querySelectorAll('[data-del-transfer]').forEach(b=> b.addEventListener('click', ()=>{
       if(!unlocked || !confirm('تمسح النقل ده؟')) return;
+      logDeleted('transfers', (state.transfers||[]).find(t=> t.id===b.dataset.delTransfer));
       state.transfers = (state.transfers||[]).filter(t=> t.id!==b.dataset.delTransfer);
       persist(); renderAll();
     }));
@@ -5349,24 +5452,36 @@ function bindTabEvents(){
     });
     document.querySelectorAll('[data-del-fund]').forEach(b=>{
       b.addEventListener('click', ()=>{
+        const rec = state.fundLedger.find(f=>f.id===b.dataset.delFund);
+        if(!rec || !confirmDelete('الحركة', rec)) return;
+        logDeleted('fundLedger', rec);
         state.fundLedger = state.fundLedger.filter(f=>f.id!==b.dataset.delFund);
         persist(); renderAll();
       });
     });
     document.querySelectorAll('[data-del-commitpay]').forEach(b=>{
       b.addEventListener('click', ()=>{
+        const rec = (state.commitmentPayments||[]).find(cp=>cp.id===b.dataset.delCommitpay);
+        if(!rec || !confirmDelete('السداد', rec)) return;
+        logDeleted('commitmentPayments', rec);
         state.commitmentPayments = (state.commitmentPayments||[]).filter(cp=>cp.id!==b.dataset.delCommitpay);
         persist(); renderAll();
       });
     });
     document.querySelectorAll('[data-del-elevator-spend]').forEach(b=>{
       b.addEventListener('click', ()=>{
+        const rec = (state.elevatorSpends||[]).find(sp=>sp.id===b.dataset.delElevatorSpend);
+        if(!rec || !confirmDelete('الصرف', rec)) return;
+        logDeleted('elevatorSpends', rec);
         state.elevatorSpends = (state.elevatorSpends||[]).filter(sp=>sp.id!==b.dataset.delElevatorSpend);
         persist(); renderAll();
       });
     });
     document.querySelectorAll('[data-del-exp-fund]').forEach(b=>{
       b.addEventListener('click', ()=>{
+        const rec = state.expenses.find(e=>e.id===b.dataset.delExpFund);
+        if(!rec || !confirmDelete('المصروف', rec)) return;
+        logDeleted('expenses', rec);
         state.expenses = state.expenses.filter(e=>e.id!==b.dataset.delExpFund);
         persist(); renderAll();
       });
@@ -5376,6 +5491,7 @@ function bindTabEvents(){
         const [mk, aptId, idx] = b.dataset.delPayment.split('|');
         const list = paymentEntries(mk, aptId);
         if(!list[Number(idx)]) return;
+        if(!confirmDelete('التحصيل', list[Number(idx)])) return;
         list.splice(Number(idx), 1);
         writePaymentEntries(mk, aptId, list);
         persist(); renderAll();
@@ -5725,6 +5841,7 @@ function tryUnlock(){
 function unlockGranted(){
   {
     unlocked = true;
+    pinClearAfterSave = false;
     document.getElementById('unlockPanel').classList.remove('show');
     document.getElementById('pinInput').value='';
     if(pendingIntent==='changePin'){
@@ -5740,7 +5857,9 @@ function unlockGranted(){
 
 function lockNow(){
   unlocked = false;
-  adminPin = null;
+  // لو فيه حفظ شغّال أو مستني، الرمز يفضل لحد ما يخلص (وإلا التعديل كان بيضيع في صمت لما الموبايل يتقفل)
+  if(saveInFlight || savePending) pinClearAfterSave = true;
+  else adminPin = null;
   document.getElementById('lockBtn').classList.remove('revealed');
   document.getElementById('unlockPanel').classList.remove('show');
   if(idleTimer) clearTimeout(idleTimer);
