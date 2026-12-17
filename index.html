@@ -558,6 +558,50 @@
   .share-card .sc-tile .v{ color:var(--ink); font-size:20px; }
   .share-card .sc-tile .v small, .share-card .sc-sub{ color:var(--ink-soft); }
 
+  /* ---------- رسمة مصروفات العمارة شهر بشهر ---------- */
+  .spend-card{ background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; box-shadow:var(--shadow-card); }
+  .sp-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  .sp-head .lbl{ color:var(--ink-soft); font-size:12px; }
+  .sp-toggle{ display:flex; background:var(--paper); border:1px solid var(--line); border-radius:99px; padding:2px; flex-shrink:0; }
+  .sp-toggle button{ border:none; background:none; font-family:inherit; font-size:11px; color:var(--ink-soft); padding:4px 10px; border-radius:99px; cursor:pointer; white-space:nowrap; }
+  .sp-toggle button.on{ background:var(--night); color:#fff; font-weight:600; }
+  .sp-empty, .sp-ok{ font-size:12px; color:var(--ink-soft); margin-bottom:8px; }
+  .sp-ok{ color:var(--good); }
+  .sp-alert{ font-size:12px; line-height:1.7; color:#a12b2b; background:#fff5f5; border:1px solid #f3c9c9; border-radius:10px; padding:7px 10px; margin-bottom:8px; }
+  .sp-chart{ position:relative; height:170px; margin:18px 0 6px; }
+  .sp-cols{ position:absolute; inset:0; display:flex; align-items:stretch; gap:8px; }
+  .sp-col{ flex:1; min-width:0; display:flex; flex-direction:column; }
+  .sp-bar-area{ flex:1; display:flex; align-items:flex-end; justify-content:center; border-bottom:1px solid var(--line); }
+  .sp-bar{ position:relative; width:100%; max-width:46px; display:flex; flex-direction:column-reverse; border-radius:7px 7px 0 0; overflow:visible; min-height:2px; }
+  .sp-seg{ width:100%; }
+  .sp-bar .sp-seg:last-of-type{ border-radius:7px 7px 0 0; }
+  .sp-val{ position:absolute; bottom:100%; left:50%; transform:translateX(-50%); font-size:10px; color:var(--ink); white-space:nowrap; padding-bottom:2px; }
+  .sp-col.spike .sp-bar{ outline:2px solid var(--bad); outline-offset:2px; border-radius:7px 7px 0 0; }
+  .sp-col.spike .sp-val{ color:var(--bad); }
+  .sp-col.partial .sp-seg{ opacity:.55; }
+  .sp-mon{ height:30px; padding-top:4px; text-align:center; font-size:10.5px; color:var(--ink-soft); line-height:1.2; }
+  .sp-mon small, .sp-table th small{ display:block; font-size:9px; color:var(--ink-soft); font-weight:400; }
+  .sp-col.cur .sp-mon{ color:var(--night); font-weight:700; }
+  .sp-avg{ position:absolute; left:0; right:0; border-top:1.5px dashed #9aa6c0; z-index:1; pointer-events:none; }
+  .sp-avg span{ position:absolute; top:-15px; inset-inline-end:0; font-size:9.5px; color:var(--ink-soft); background:rgba(255,255,255,.85); padding:0 4px; border-radius:4px; }
+  .sp-legend{ display:flex; flex-wrap:wrap; gap:4px 12px; font-size:11px; color:var(--ink-soft); margin:6px 0 10px; }
+  .sp-legend i, .sp-table td.k i{ display:inline-block; width:9px; height:9px; border-radius:3px; margin-inline-end:5px; vertical-align:middle; }
+  .sp-table-wrap{ overflow-x:auto; border:1px solid var(--line); border-radius:12px; }
+  .sp-table{ width:100%; border-collapse:collapse; font-size:11px; }
+  .sp-table th, .sp-table td{ padding:6px 5px; text-align:center; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .sp-table th{ background:var(--paper); color:var(--ink-soft); font-weight:600; font-size:11px; }
+  .sp-table .k{ text-align:start; position:sticky; inset-inline-start:0; background:#fff; z-index:1; }
+  .sp-table th.k{ background:var(--paper); }
+  .sp-table td{ color:var(--ink); }
+  .sp-table td.hi{ background:#fde8e8; color:#a12b2b; font-weight:700; }
+  .sp-table th.spike{ color:var(--bad); }
+  .sp-table .cur{ box-shadow:inset 0 0 0 9999px rgba(49,45,94,.05); }
+  .sp-table .avg{ color:var(--ink-soft); background:var(--paper); }
+  .sp-table tfoot td{ font-weight:700; border-bottom:none; }
+  .sp-table tfoot td.k{ background:#fff; }
+  .sp-table sup{ color:var(--lit-2); }
+  .sp-foot{ font-size:10.5px; color:var(--ink-soft); line-height:1.7; margin-top:8px; }
+
   .facade{ background:var(--night-card); border:none; border-radius:18px; padding:12px 10px 10px; box-shadow:var(--shadow-night); gap:6px; }
   .floor-label{ color:var(--muted-on-night); }
   .windows{ gap:6px; }
@@ -872,7 +916,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-17b'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-17c'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -3303,6 +3347,159 @@ function renderShareCard(){
   el.onkeydown = e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); showSharesPopup(); } };
 }
 
+/* ---------------- رسمة مصروفات العمارة شهر بشهر (نظرة عامة) ----------------
+   لكل شهر: كام اتصرف على كل بند (مياه، كهرباء، نظافة، صيانة...) كأعمدة فوق بعض، وتحتها جدول.
+   طريقتين للعرض:
+     cost  على الشهر اللي المصروف بيخصّه — نفس حسبة "نصيب الساكن": الكهرباء بتتوزع على أيام الشحن،
+           المياه بشهر الفاتورة، والبنود الثابتة (زي نظافة السلم) بمبلغها الثابت.
+     cash  يوم ما الفلوس طلعت فعلًا: المصروفات بتاريخها + اللي اتدفع من التزامات العمارة العامة بتاريخ الدفع.
+   الشهر اللي بيعلّى جامد عن متوسط باقي الشهور بيتلوّن أحمر، وكمان أي بند علي جامد في شهر. */
+let spendView = 'cost';
+const SPEND_COLORS = {water:'#3b82f6', electricity:'#eaa93f', stairs:'#14b8a6', elevator:'#8b5cf6',
+  pump:'#22c55e', maintenance:'#e2604a', other:'#94a3b8'};
+const SPEND_EXTRA_COLORS = ['#ec4899','#84cc16','#f97316','#6366f1','#a16207','#059669','#be123c','#475569'];
+const SPEND_SPIKE_PCT = 0.3;    // الشهر يتلوّن لو زاد 30% أو أكتر عن متوسط باقي الشهور
+const SPEND_SPIKE_MIN = 500;    // ... وبفرق 500 جنيه على الأقل (عشان فروق صغيرة متعملش إنذار)
+const SPEND_CELL_PCT = 0.5;     // البند يتلوّن لو زاد 50% أو أكتر عن متوسطه
+const SPEND_CELL_MIN = 500;
+
+function spendColor(key, i){
+  return SPEND_COLORS[key] || SPEND_EXTRA_COLORS[i % SPEND_EXTRA_COLORS.length];
+}
+function spendShortMonth(mk){ return MONTH_NAMES[Number(mk.slice(5,7))-1]; }
+
+// المدفوع فعلًا في الشهر على البند ده (بتاريخ الدفع)
+function spendCashKindMonth(kind, mk){
+  let total = 0;
+  (state.expenses||[]).forEach(e=>{
+    if(e.date && e.date.slice(0,7)===mk && expenseKind(e)===kind.key) total += Number(e.amount)||0;
+  });
+  (state.commitmentPayments||[]).forEach(cp=>{
+    if(!cp.date || cp.date.slice(0,7)!==mk) return;
+    const c = (state.commitments||[]).find(x=> x.id===cp.commitmentId);
+    if(c && !c.aptId && commitKind(c)===kind.key) total += Number(cp.amount)||0;
+  });
+  return round2(total);
+}
+
+function computeSpendTrend(view){
+  const realMonth = todayStr().slice(0,7);
+  const end = currentMonth > realMonth ? currentMonth : realMonth;
+  let months = monthsRange(START_MONTH, end < START_MONTH ? START_MONTH : end);
+  const kinds = expenseKinds();
+  let rows = kinds.map((kind, i)=>({
+    kind, color: spendColor(kind.key, i), est: [],
+    vals: months.map(mk=>{
+      if(view==='cash') return spendCashKindMonth(kind, mk);
+      const r = computeKindMonth(kind, mk);
+      return round2(r.total || 0);
+    })
+  }));
+  if(view!=='cash'){
+    rows.forEach(row=>{
+      row.est = months.map(mk=>{
+        const r = computeKindMonth(row.kind, mk);
+        return (row.kind.method==='water' && r.source==='estimate') || (row.kind.method==='electricity' && r.estimate > 0);
+      });
+    });
+  }
+  // نشيل الشهور الفاضية من الأول (قبل ما نبدأ نسجّل)، ونعرض آخر 12 شهر بس
+  let start = 0;
+  while(start < months.length-1 && rows.every(r=> !r.vals[start])) start++;
+  start = Math.max(start, months.length - 12);
+  months = months.slice(start);
+  rows.forEach(r=>{ r.vals = r.vals.slice(start); r.est = r.est.slice(start); });
+  rows = rows.filter(r=> r.vals.some(v=> v > 0));
+  const totals = months.map((mk, i)=> round2(rows.reduce((s,r)=> s + r.vals[i], 0)));
+  const partial = months.map(mk=> mk >= realMonth);   // الشهر الحالي (أو اللي لسه ما جاش) لسه ماخلصش
+  const done = months.map((mk,i)=> i).filter(i=> !partial[i]);
+  const avgOf = (arr, idxs)=> idxs.length ? arr.reduce((s,v,i)=> s + (idxs.includes(i) ? v : 0), 0) / idxs.length : 0;
+  const avg = avgOf(totals, done);
+  const spikes = months.map((mk, i)=>{
+    const others = done.filter(j=> j!==i && totals[j] > 0);
+    if(others.length < 2) return null;
+    const base = avgOf(totals, others);
+    const diff = totals[i] - base;
+    if(diff >= SPEND_SPIKE_MIN && totals[i] >= base * (1 + SPEND_SPIKE_PCT)){
+      // أكتر بند زاد عن متوسطه في الشهر ده
+      let top = null, topDiff = 0;
+      rows.forEach(r=>{
+        const d = r.vals[i] - avgOf(r.vals, others);
+        if(d > topDiff){ topDiff = d; top = r; }
+      });
+      return {base, diff, pct: base ? diff/base : 0, top, topDiff};
+    }
+    return null;
+  });
+  rows.forEach(r=>{
+    r.avg = avgOf(r.vals, done);
+    r.hi = months.map((mk, i)=>{
+      const others = done.filter(j=> j!==i);
+      if(others.length < 2) return false;
+      const base = avgOf(r.vals, others);
+      return r.vals[i] - base >= SPEND_CELL_MIN && r.vals[i] >= base * (1 + SPEND_CELL_PCT);
+    });
+  });
+  return {view, months, rows, totals, partial, avg, spikes, doneCount: done.length};
+}
+
+function tplSpendCard(t){
+  const viewBtns = `<div class="sp-toggle" role="group" aria-label="طريقة العرض">
+      <button type="button" data-spend-view="cost" class="${t.view!=='cash'?'on':''}">على الشهر</button>
+      <button type="button" data-spend-view="cash" class="${t.view==='cash'?'on':''}">يوم الدفع</button>
+    </div>`;
+  const head = `<div class="sp-head"><div class="lbl">📈 مصروفات العمارة شهر بشهر</div>${viewBtns}</div>`;
+  if(!t.rows.length){
+    return head + `<div class="sp-empty">لسه مفيش مصروفات متسجّلة عشان نرسمها.</div>`;
+  }
+  const max = Math.max(1, ...t.totals);
+  const alerts = t.spikes.map((s, i)=>{
+    if(!s) return '';
+    const why = s.top ? ` — أكتر حاجة زادت: ${escapeHtml(kindName(s.top.kind.key))} (+${fmt(s.topDiff)})` : '';
+    return `<div class="sp-alert">⚠️ <b>${monthLabel(t.months[i])}</b>${t.partial[i] ? ' (لسه ماخلصش)' : ''}: ${fmt(t.totals[i])} جنيه، أعلى من المتوسط بـ <b class="num">${fmt(s.diff)}</b> (+${Math.round(s.pct*100)}%)${why}</div>`;
+  }).join('');
+  const calm = (!alerts && t.doneCount >= 2) ? `<div class="sp-ok">✓ مفيش شهر عالي عن المعتاد</div>` : '';
+  const avgLine = t.avg > 0 ? `<div class="sp-avg" style="bottom:calc(30px + (100% - 30px) * ${(t.avg/max).toFixed(4)})"><span>المتوسط ${fmt(t.avg)}</span></div>` : '';
+  const cols = t.months.map((mk, i)=>{
+    const segs = t.rows.filter(r=> r.vals[i] > 0).map(r=>
+      `<div class="sp-seg" style="height:${(r.vals[i]/t.totals[i]*100).toFixed(2)}%;background:${r.color}" title="${escapeHtml(kindName(r.kind.key))}: ${fmt(r.vals[i])}"></div>`).join('');
+    const cls = ['sp-col', t.spikes[i] ? 'spike' : '', t.partial[i] ? 'partial' : '', mk===currentMonth ? 'cur' : ''].join(' ');
+    return `<div class="${cls}" title="${monthLabel(mk)}: ${fmt(t.totals[i])} جنيه">
+        <div class="sp-bar-area"><div class="sp-bar" style="height:${(t.totals[i]/max*100).toFixed(2)}%">
+          <div class="sp-val num">${t.spikes[i] ? '⚠️ ' : ''}${fmt(t.totals[i])}</div>${segs}</div></div>
+        <div class="sp-mon">${spendShortMonth(mk)}${t.partial[i] ? '<small>لسه</small>' : ''}</div>
+      </div>`;
+  }).join('');
+  const legend = t.rows.map(r=> `<span><i style="background:${r.color}"></i>${escapeHtml(kindName(r.kind.key))}</span>`).join('');
+  const th = t.months.map((mk, i)=> `<th class="${t.spikes[i]?'spike':''} ${mk===currentMonth?'cur':''}">${spendShortMonth(mk)}${t.partial[i] ? '<small>لسه</small>' : ''}</th>`).join('');
+  const body = t.rows.map(r=> `<tr><td class="k"><i style="background:${r.color}"></i>${escapeHtml(kindName(r.kind.key))}</td>${
+      r.vals.map((v, i)=> `<td class="num ${r.hi[i]?'hi':''} ${t.months[i]===currentMonth?'cur':''}">${v ? fmt(v) : '—'}${r.hi[i] ? ' ▲' : ''}${r.est[i] ? '<sup>*</sup>' : ''}</td>`).join('')
+    }<td class="num avg">${r.avg ? fmt(r.avg) : '—'}</td></tr>`).join('');
+  const foot = `<tr class="tot"><td class="k">الإجمالي</td>${t.totals.map((v, i)=> `<td class="num ${t.spikes[i]?'hi':''} ${t.months[i]===currentMonth?'cur':''}">${fmt(v)}</td>`).join('')}<td class="num avg">${fmt(t.avg)}</td></tr>`;
+  const hasEst = t.rows.some(r=> r.est.some(Boolean));
+  const note = t.view==='cash'
+    ? 'بيوم ما الفلوس طلعت فعلًا: المصروفات بتاريخها، وفواتير الالتزامات العامة بيوم سدادها.'
+    : 'كل مصروف على الشهر اللي يخصّه، بنفس حسبة نصيب الساكن: الكهرباء متوزعة على أيام كل شحنة، والمياه بشهر الفاتورة، والبنود الثابتة بمبلغها الثابت.';
+  return head + alerts + calm + `
+    <div class="sp-chart">${avgLine}<div class="sp-cols">${cols}</div></div>
+    <div class="sp-legend">${legend}</div>
+    <div class="sp-table-wrap"><table class="sp-table">
+      <thead><tr><th class="k">البند</th>${th}<th class="avg">المتوسط</th></tr></thead>
+      <tbody>${body}</tbody><tfoot>${foot}</tfoot>
+    </table></div>
+    <div class="sp-foot">${note}${hasEst ? ' <sup>*</sup> فيه تقدير لحد ما الفاتورة أو الشحنة الجاية تتسجّل.' : ''} المتوسط من الشهور اللي خلصت بس، و▲ يعني البند علي جامد عن متوسطه.</div>`;
+}
+
+function renderSpendCard(){
+  const el = document.getElementById('spendCard');
+  if(!el) return;
+  el.innerHTML = tplSpendCard(computeSpendTrend(spendView));
+  el.querySelectorAll('[data-spend-view]').forEach(b=> b.addEventListener('click', ()=>{
+    spendView = b.dataset.spendView;
+    renderSpendCard();
+  }));
+}
+
 function waterSourceNote(w, mk){
   const txt = {
     expenses: 'من المصروفات المتسجّلة في الشهر ده.',
@@ -3573,6 +3770,7 @@ function tplOverview(){
       <div class="stats" id="stats"></div>
       <div class="collection-progress" id="collectionProgress"></div>
       <div class="share-card" id="shareCard" role="button" tabindex="0"></div>
+      <div class="spend-card" id="spendCard"></div>
       <div class="facade" id="facade"></div>
     </div>
   `;
@@ -3686,6 +3884,7 @@ function renderOverviewData(){
     `;
   }
   renderShareCard();
+  renderSpendCard();
 }
 
 function quickTogglePaid(aptId){
