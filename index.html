@@ -96,6 +96,7 @@
     border-radius:10px; padding:8px 10px; margin-bottom:12px; gap:8px;
   }
   #unlockPanel.show{display:flex; align-items:center;}
+  #offlineBar{ background:#fff4e0; color:#5a3a00; border:1px solid #f3d29a; border-radius:10px; padding:6px 10px; margin:0 0 8px; font-size:12px; font-weight:700; text-align:center; }
   #unlockPanel input{
     flex:1; border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.12);
     color:#fff; border-radius:8px; padding:7px 10px; font-family:'IBM Plex Mono'; font-size:13px;
@@ -889,6 +890,7 @@
     <input type="password" id="pinInput" inputmode="numeric">
     <button id="pinSubmit">فتح</button>
   </div>
+  <div id="offlineBar" style="display:none;"></div>
   <div id="syncStatus" style="font-size:10.5px; text-align:center; color:#bfe0ff; margin:-4px 0 6px;">🔄 بيتزامن مع جوجل شيت...</div>
   <div id="backupRow" style="display:none; gap:8px; justify-content:center; flex-wrap:wrap; margin:0 0 10px;">
     <button id="btnRefresh" style="font-size:10.5px; padding:5px 10px; border-radius:8px; border:1px solid rgba(255,255,255,.5); background:rgba(255,255,255,.22); color:#fff; font-weight:700; font-family:inherit; cursor:pointer;">🔄 تحديث</button>
@@ -916,7 +918,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-17c'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-18a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -1175,7 +1177,7 @@ async function remoteGetOnce(key){
 
 async function remoteGet(key, tries){
   if(!REMOTE_DB_URL) return {ok:false, error:'مفيش رابط لقاعدة البيانات'};
-  tries = tries || 3;
+  tries = (navigator.onLine === false) ? 1 : (tries || 3);
   let lastErr = null;
   for(let i=0; i<tries; i++){
     try{ return await remoteGetOnce(key); }
@@ -1235,6 +1237,12 @@ async function loadState(){
     canWrite = false;
     readOnlyReason = 'مفيش اتصال بجوجل شيت';
     setSyncStatus('🟠 مش متصل بجوجل شيت — الحفظ متوقف', true);
+    // فيه نسخة على الجهاز ← نعرضها عادي (من غير شاشة توقف) ونحدّث لوحدنا أول ما النت يرجع
+    if(local && validState(safeParse(local.raw))){
+      if(!booting){ state = safeParse(local.raw); migrateState({noSave: true}); }
+      enterOfflineMode(local.at);
+      return false;
+    }
     const btns = [{label:'حاول تاني', onClick: retryLoad}];
     if(local && validState(safeParse(local.raw))){
       btns.push({label:'اعرض آخر نسخة على الجهاز', onClick: function(){
@@ -1297,6 +1305,37 @@ function safeParse(raw){
   try{ return JSON.parse(raw); }catch(e){ return null; }
 }
 
+/* 📴 من غير نت: بنعرض آخر نسخة على الجهاز (عرض بس، مفيش حفظ) وبنجرّب نتصل كل شوية،
+   وأول ما النت يرجع بنحمّل البيانات الجديدة ونرجّع كل حاجة طبيعي من غير ما حد يعمل حاجة. */
+let offlineTimer = null;
+function enterOfflineMode(at){
+  const bar = document.getElementById('offlineBar');
+  if(bar){
+    const when = at ? new Date(at).toLocaleString('ar-EG', {day:'numeric', month:'numeric', hour:'numeric', minute:'2-digit'}) : '';
+    bar.textContent = '📴 مفيش نت — بتشوف آخر نسخة' + (when ? ' (' + when + ')' : '') + '، وهتتحدّث لوحدها لما النت يرجع';
+    bar.style.display = 'block';
+  }
+  if(offlineTimer) return;
+  offlineTimer = setInterval(tryReconnect, 30000);
+  window.addEventListener('online', tryReconnect);
+}
+let reconnecting = false;
+async function tryReconnect(){
+  if(reconnecting || !offlineTimer) return;
+  reconnecting = true;
+  try{
+    const ok = await loadState();
+    if(ok){
+      clearInterval(offlineTimer); offlineTimer = null;
+      window.removeEventListener('online', tryReconnect);
+      const bar = document.getElementById('offlineBar'); if(bar) bar.style.display = 'none';
+      renderAll();
+      startSyncPolling();
+      showToast('✓ النت رجع — دي آخر بيانات');
+    }
+  } finally { reconnecting = false; }
+}
+
 async function retryLoad(){
   hideBlocker();
   setSyncStatus('🔄 بيحاول تاني...');
@@ -1319,10 +1358,13 @@ async function pollRemote(){
   renderAll();
 }
 
+let visHooked = false;
 function startSyncPolling(){
   if(!REMOTE_DB_URL) return;
   if(syncTimer) clearInterval(syncTimer);
   syncTimer = setInterval(pollRemote, 20000); // كل 20 ثانية
+  if(visHooked) return;
+  visHooked = true;
   document.addEventListener('visibilitychange', ()=>{
     if(!document.hidden) pollRemote();
   });
@@ -6098,6 +6140,10 @@ document.getElementById('importFile').addEventListener('change', function(ev){
    تفضل فاضية بنعرض فورًا آخر نسخة متحفظة على الجهاز (عرض فقط، مفيش حفظ)، وفي نفس
    الوقت بنقرا من جوجل شيت، وأول ما يرد بنبدّل الشاشة بالبيانات الجديدة ونفتح الحفظ.
    قواعد الحماية زي ما هي: canWrite مش بيبقى true غير بعد قراءة ناجحة من الشيت. */
+// نسخة من البرنامج على الجهاز عشان يفتح من غير نت (sw.js)
+if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
 (async function init(){
   const local = readLocalBackup();
   const cached = local ? safeParse(local.raw) : null;
