@@ -944,7 +944,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-24c'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-24d'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -3446,8 +3446,9 @@ function renderElecCard(){
   const box = document.getElementById('elecCard');
   if(!box) return;
   if(!elecKindKey()){ box.style.display = 'none'; return; }
-  if(!unlocked){ box.style.display = 'none'; return; }   // معلومة ليك انت بس — مش بتظهر غير بعد الرمز السري
   const f = elecForecast();
+  // الكارت ظاهر للكل؛ تسجيل قراءة العداد بعد الرمز السري بس. من غير أي قراءة مفيش حاجة تتعرض للسكان
+  if(!unlocked && !f.lastRead){ box.style.display = 'none'; return; }
   box.style.display = '';
   const dt = d=> d.toLocaleDateString('ar-EG', {weekday:'long', day:'numeric', month:'numeric'});
   const lastC = f.charges[f.charges.length-1];
@@ -3471,7 +3472,7 @@ function renderElecCard(){
           <div class="et-row et-head"><span>الشهر الجاي كله (${f.nextDays} يوم)</span><b class="num">${fmt(f.nextMonth)}</b></div>
           <div class="et-row"><span>عشان يكفي لآخر الشهر الجاي اشحن</span><b class="num">${fmt(needBoth)}</b></div>
         </div>`;
-    } else if(!f.rate){
+    } else if(!f.rate && unlocked){
       html += `<div class="elec-foot">سجّل قراءة تانية للعداد بعد كام ساعة أو يوم عشان أحسب بيصرف كام.</div>`;
     }
     html += `<div class="elec-foot">آخر قراءة: <b class="num">${fmt(Number(f.lastRead.bal))}</b> يوم ${escapeHtml(dt(parseAt(f.lastRead.at)))} الساعة ${escapeHtml(tm(parseAt(f.lastRead.at)))}${lastC ? ' · آخر شحنة ' + fmt(lastC.amount) + ' يوم ' + shortDate(lastC.date) : ''}</div>`;
@@ -3480,9 +3481,9 @@ function renderElecCard(){
       const first = f.reads[0];
       html += `<div class="elec-foot">الحساب: من أول قراءة (${fmt(Number(first.bal))} يوم ${escapeHtml(shortDate(first.at.slice(0,10)))} الساعة ${escapeHtml(tm(parseAt(first.at)))}) لآخر قراءة = <b>${fmt1(hrs)} ساعة</b>، اتصرف فيهم <b>${fmt(Math.round(used))}</b> جنيه${(()=>{ const c = f.mm.charged(first.at.slice(0,10), f.lastRead.at.slice(0,10)); return c > 0 ? ' (ومعاهم شحنات بينهم ' + fmt(c) + ')' : ''; })()} ← ${fmt2(f.rate / 24)} في الساعة.</div>`;
     } else if(f.source==='charges'){
-      html += `<div class="elec-foot">المعدل تقريبي من الشحنات اللي فاتت — هيتظبط من قراءات العداد أول ما يبقى فيه قراءتين.</div>`;
+      html += `<div class="elec-foot">المعدل تقريبي من الشحنات اللي فاتت${unlocked ? ' — هيتظبط من قراءات العداد أول ما يبقى فيه قراءتين' : ''}.</div>`;
     }
-    html += `${f.mm && f.mm.bad ? `<div class="elec-verdict warn">⚠️ الرصيد زاد بين قراءتين من غير شحنة متسجّلة — اتأكد إن كل شحنات الكهرباء متسجّلة في المصروفات.</div>` : ''}
+    if(unlocked) html += `${f.mm && f.mm.bad ? `<div class="elec-verdict warn">⚠️ الرصيد زاد بين قراءتين من غير شحنة متسجّلة — اتأكد إن كل شحنات الكهرباء متسجّلة في المصروفات.</div>` : ''}
       <div class="elec-foot">💡 سجّل قراءة آخر يوم في الشهر (أو أول يوم في الشهر الجاي) عشان كهرباء الشهر تتقفل فعلي في نصيب الساكن.</div>`;
   } else {
     html += `<div class="elec-foot">سجّل رصيد العداد (اللي ظاهر على الشاشة) عشان أقولك معاك كام وهيكفي لحد إمتى.${lastC ? ' لو فاكر الرصيد وقت آخر شحنة (' + shortDate(lastC.date) + ') اكتبه بتاريخها.' : ''}</div>`;
