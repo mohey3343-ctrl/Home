@@ -783,6 +783,25 @@
   .arr-btn{ border:1px solid var(--line); background:#fff; color:var(--night); border-radius:8px; padding:4px 8px; font-size:11.5px; font-weight:700; cursor:pointer; font-family:'IBM Plex Sans Arabic'; margin:1px; }
   .arr-btn.pay{ background:var(--lit-2); border-color:var(--lit-2); color:#fff; }
   .dc-last{ font-size:11px; color:var(--ink); margin-top:4px; }
+  .elec-card{ background:var(--paper); border:1px solid var(--line); border-radius:16px; padding:12px 14px; margin:12px 0; box-shadow:var(--shadow-card); }
+  .elec-head{ display:flex; align-items:center; gap:8px; font-size:15px; margin-bottom:8px; }
+  .elec-main{ display:grid; grid-template-columns:repeat(auto-fit, minmax(100px, 1fr)); gap:8px; }
+  .elec-main > div{ background:var(--paper-2); border-radius:12px; padding:8px 10px; display:flex; flex-direction:column; }
+  .elec-lbl{ font-size:11px; color:var(--ink-soft); }
+  .elec-main b{ font-size:22px; color:var(--night); line-height:1.3; }
+  .elec-main b.neg{ color:var(--bad); }
+  .elec-main b.elec-date{ font-size:14px; }
+  .elec-main small{ font-size:10.5px; color:var(--ink-soft); }
+  .elec-verdict{ margin-top:10px; border-radius:10px; padding:8px 10px; font-size:13px; line-height:1.7; }
+  .elec-verdict.ok{ background:#e8f6ef; color:#0b5e3f; }
+  .elec-verdict.warn{ background:#fff1e6; color:#8a3b00; }
+  .elec-foot{ font-size:11.5px; color:var(--ink-soft); margin-top:6px; line-height:1.7; }
+  .elec-form{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
+  .elec-form label{ display:flex; align-items:center; gap:4px; font-size:12.5px; }
+  .elec-form input{ border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-size:14px; }
+  .elec-form #meterBal{ width:110px; font-weight:700; }
+  .elec-reads{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .elec-read{ background:var(--paper-2); border-radius:999px; padding:2px 4px 2px 10px; font-size:12px; display:inline-flex; align-items:center; gap:4px; }
   .ph-row{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:9px 0; border-bottom:1px solid var(--line); }
   .ph-row:last-of-type{ border-bottom:none; }
   .ph-who{ display:flex; flex-direction:column; min-width:120px; }
@@ -918,7 +937,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-18a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-24a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -1473,6 +1492,7 @@ function migrateState(opts){
     changed = true;
   }
   if(!state.phones || typeof state.phones !== 'object'){ state.phones = {}; changed = true; }
+  if(!Array.isArray(state.meterReadings)){ state.meterReadings = []; changed = true; }
   {
     // الرصيد الافتتاحي الإجمالي = مجموع افتتاحي الخزن (لو نسخة قديمة غيّرت الإجمالي، الفرق بيروح على الخزنة الأولى)
     const accs = state.settings.accounts;
@@ -3304,6 +3324,124 @@ function computeMonthElectricity(key, mk){
   return r;
 }
 
+/* ---------------- ⚡ كارت الكهرباء: الرصيد دلوقتي وأشحن بكام ----------------
+   انت بتسجّل رصيد العداد كل فترة (state.meterReadings = [{id, at:'YYYY-MM-DDTHH:MM', bal}]).
+   معدل الصرف = (رصيد أول قراءة + الشحنات اللي بعدها − رصيد آخر قراءة) ÷ الأيام بينهم.
+   شحنة في نفس يوم القراءة بتتعتبر محسوبة في القراءة (عادةً بتقرا العداد بعد ما تشحن).
+   لو لسه مفيش قراءتين: المعدل التقريبي من الشحنات اللي فاتت. */
+function elecKindKey(){ const k = expenseKinds().find(x=> x.method==='electricity'); return k ? k.key : null; }
+function elecCharges(){
+  const key = elecKindKey(); if(!key) return [];
+  const by = {};
+  state.expenses.filter(e=> e.date && expenseKind(e)===key).forEach(e=>{ const d = e.date.slice(0,10); by[d] = (by[d]||0) + (Number(e.amount)||0); });
+  return Object.keys(by).sort().map(d=> ({date: d, amount: by[d]}));
+}
+function localDate(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function parseAt(at){ const [d, t] = String(at).split('T'); const [y,m,dd] = d.split('-').map(Number); const [hh,mi] = (t||'12:00').split(':').map(Number); return new Date(y, m-1, dd, hh||0, mi||0); }
+function elecForecast(now){
+  now = now || new Date();
+  const charges = elecCharges();
+  const reads = (state.meterReadings||[]).filter(r=> r && r.at && isFinite(Number(r.bal))).slice().sort((a,b)=> a.at.localeCompare(b.at));
+  const chargedBetween = (fromDay, toDay)=> charges.filter(c=> c.date > fromDay && c.date <= toDay).reduce((s,c)=> s + c.amount, 0);
+  let rate = null, source = null, rateFrom = null;
+  if(reads.length >= 2){
+    const last = reads[reads.length-1];
+    const lastT = parseAt(last.at);
+    // أقدم قراءة في آخر 45 يوم (عشان المعدل يبقى حديث)، وعلى الأقل اللي قبل الأخيرة
+    let first = reads[reads.length-2];
+    for(let i = reads.length-2; i >= 0; i--){ if((lastT - parseAt(reads[i].at)) / 86400000 <= 45) first = reads[i]; else break; }
+    const days = (lastT - parseAt(first.at)) / 86400000;
+    if(days >= 0.5){
+      const used = Number(first.bal) + chargedBetween(first.at.slice(0,10), last.at.slice(0,10)) - Number(last.bal);
+      if(used > 0){ rate = used / days; source = 'readings'; rateFrom = first.at; }
+    }
+  }
+  if(rate === null && charges.length >= 2){
+    const first = charges[0].date, lastC = charges[charges.length-1].date;
+    const d = daysBetween(first, lastC);
+    if(d > 0){ rate = charges.slice(0,-1).reduce((s,c)=> s + c.amount, 0) / d; source = 'charges'; }
+  }
+  const lastRead = reads[reads.length-1] || null;
+  let balNow = null;
+  if(lastRead){
+    const since = (now - parseAt(lastRead.at)) / 86400000;
+    balNow = Number(lastRead.bal) + chargedBetween(lastRead.at.slice(0,10), localDate(now)) - (rate ? rate * Math.max(0, since) : 0);
+  }
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const daysToEnd = (monthEnd - now) / 86400000;
+  const nextDays = new Date(now.getFullYear(), now.getMonth() + 2, 0).getDate();
+  const r = {charges, reads, lastRead, rate, source, rateFrom, balNow, daysToEnd, nextDays};
+  if(rate && balNow !== null){
+    r.daysLeft = Math.max(0, balNow) / rate;
+    r.runOut = new Date(now.getTime() + r.daysLeft * 86400000);
+    r.needMonth = rate * daysToEnd;
+    r.topUp = Math.max(0, Math.ceil((r.needMonth - balNow) / 50) * 50);
+    r.nextMonth = Math.ceil(rate * nextDays / 50) * 50;
+  }
+  return r;
+}
+function renderElecCard(){
+  const box = document.getElementById('elecCard');
+  if(!box) return;
+  if(!elecKindKey()){ box.style.display = 'none'; return; }
+  const f = elecForecast();
+  if(!f.lastRead && !unlocked){ box.style.display = 'none'; return; }   // لسه مفيش قراءة: الكارت للمسؤول بس
+  box.style.display = '';
+  const dt = d=> d.toLocaleDateString('ar-EG', {weekday:'long', day:'numeric', month:'numeric'});
+  const lastC = f.charges[f.charges.length-1];
+  let html = `<div class="elec-head"><span class="icon3d sm">⚡</span><b>كارت الكهرباء</b></div>`;
+  if(f.balNow !== null){
+    const low = f.daysLeft !== undefined && f.daysLeft < f.daysToEnd;
+    html += `<div class="elec-main">
+        <div><span class="elec-lbl">الرصيد دلوقتي تقريبًا</span><b class="num ${f.balNow <= 0 ? 'neg' : ''}">${fmt(Math.max(0, Math.round(f.balNow)))}</b><small>جنيه</small></div>
+        ${f.rate ? `<div><span class="elec-lbl">بيصرف في اليوم</span><b class="num">${fmt(Math.round(f.rate))}</b><small>جنيه</small></div>` : ''}
+        ${f.daysLeft !== undefined ? `<div><span class="elec-lbl">هيخلص تقريبًا</span><b class="elec-date">${f.balNow <= 0 ? 'خلص!' : dt(f.runOut)}</b><small>${f.balNow <= 0 ? '' : 'بعد ' + fmt1(f.daysLeft) + ' يوم'}</small></div>` : ''}
+      </div>`;
+    if(f.topUp !== undefined){
+      html += low
+        ? `<div class="elec-verdict warn">⚠️ مش هيكفي لآخر الشهر — <b>اشحن ${fmt(f.topUp)} جنيه</b> عشان يوصل لآخر الشهر (فاضل ${fmt1(f.daysToEnd)} يوم محتاجين ${fmt(Math.round(f.needMonth))})</div>`
+        : `<div class="elec-verdict ok">✓ الموجود يكفي لآخر الشهر (فاضل ${fmt1(f.daysToEnd)} يوم محتاجين ${fmt(Math.round(f.needMonth))}) — هيفضل حوالي ${fmt(Math.round(f.balNow - f.needMonth))}</div>`;
+      html += `<div class="elec-foot">الشهر الجاي (${f.nextDays} يوم) محتاج تقريبًا <b class="num">${fmt(f.nextMonth)}</b> جنيه.</div>`;
+    } else if(!f.rate){
+      html += `<div class="elec-foot">سجّل قراءة تانية للعداد بعد كام يوم عشان أحسب بيصرف كام في اليوم.</div>`;
+    }
+    html += `<div class="elec-foot">آخر قراءة: <b class="num">${fmt(Number(f.lastRead.bal))}</b> يوم ${escapeHtml(dt(parseAt(f.lastRead.at)))} · ${f.source==='readings' ? 'المعدل من قراءات العداد' : f.source==='charges' ? 'المعدل تقريبي من الشحنات اللي فاتت — هيبقى أدق مع كل قراءة' : ''}${lastC ? ' · آخر شحنة ' + fmt(lastC.amount) + ' يوم ' + shortDate(lastC.date) : ''}</div>`;
+  } else {
+    html += `<div class="elec-foot">سجّل رصيد العداد (اللي ظاهر على الشاشة) عشان أقولك معاك كام وهيكفي لحد إمتى.${lastC ? ' لو فاكر الرصيد وقت آخر شحنة (' + shortDate(lastC.date) + ') اكتبه بتاريخها.' : ''}</div>`;
+  }
+  if(unlocked){
+    const defAt = !f.lastRead && lastC ? lastC.date + 'T12:00' : (localDate(new Date()) + 'T' + String(new Date().getHours()).padStart(2,'0') + ':' + String(new Date().getMinutes()).padStart(2,'0'));
+    html += `<div class="elec-form">
+        <label>📝 رصيد العداد <input type="number" id="meterBal" min="0" step="any" inputmode="decimal" placeholder="مثلًا 850"></label>
+        <label>🕒 <input type="datetime-local" id="meterAt" value="${defAt}"></label>
+        <button type="button" class="pp-btn" id="meterSave">حفظ</button>
+      </div>`;
+    const recent = f.reads.slice(-4).reverse();
+    if(recent.length) html += `<div class="elec-reads">${recent.map(r=> `<span class="elec-read">${fmt(Number(r.bal))} <small>${escapeHtml(shortDate(r.at.slice(0,10)))} ${escapeHtml(r.at.slice(11,16))}</small> <button type="button" class="st-mini del" data-meter-del="${escapeHtml(r.id)}" title="مسح القراءة">✕</button></span>`).join('')}</div>`;
+  }
+  box.innerHTML = html;
+  if(unlocked){
+    const save = box.querySelector('#meterSave');
+    if(save) save.addEventListener('click', ()=>{
+      const bal = round2(String(box.querySelector('#meterBal').value).replace(/,/g,''));
+      const at = box.querySelector('#meterAt').value;
+      if(!(bal >= 0) || box.querySelector('#meterBal').value === ''){ alert('اكتب الرصيد اللي ظاهر على العداد'); return; }
+      if(!at){ alert('اختار التاريخ والساعة'); return; }
+      if(!state.meterReadings) state.meterReadings = [];
+      state.meterReadings.push({id: 'mr' + Date.now().toString(36), at: at.slice(0,16), bal});
+      state.meterReadings.sort((a,b)=> a.at.localeCompare(b.at));
+      if(state.meterReadings.length > 60) state.meterReadings = state.meterReadings.slice(-60);
+      persist(); renderAll();
+      showToast('✓ اتسجّلت قراءة العداد ' + fmt(bal));
+    });
+    box.querySelectorAll('[data-meter-del]').forEach(b=> b.addEventListener('click', ()=>{
+      if(!confirm('تمسح القراءة دي؟')) return;
+      state.meterReadings = (state.meterReadings||[]).filter(r=> r.id !== b.dataset.meterDel);
+      persist(); renderAll();
+    }));
+  }
+}
+
 /* ---- أي نوع تاني: مصروفات الشهر + التزامات الشهر، أو مبلغ ثابت شهريًا لو متحدد ---- */
 function computeKindMonth(kind, mk){
   if(kind.method==='water') return computeMonthWater(kind.key, mk);
@@ -3811,6 +3949,7 @@ function tplOverview(){
       <div class="balance-hero" id="balanceHero"></div>
       <div class="stats" id="stats"></div>
       <div class="collection-progress" id="collectionProgress"></div>
+      <div class="elec-card" id="elecCard"></div>
       <div class="share-card" id="shareCard" role="button" tabindex="0"></div>
       <div class="spend-card" id="spendCard"></div>
       <div class="facade" id="facade"></div>
@@ -3926,6 +4065,7 @@ function renderOverviewData(){
     `;
   }
   renderShareCard();
+  renderElecCard();
   renderSpendCard();
 }
 
