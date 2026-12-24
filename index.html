@@ -792,6 +792,13 @@
   .elec-main b.neg{ color:var(--bad); }
   .elec-main b.elec-date{ font-size:14px; }
   .elec-main small{ font-size:10.5px; color:var(--ink-soft); }
+  .elec-table{ margin-top:10px; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .et-row{ display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; font-size:13px; border-bottom:1px solid var(--line); }
+  .et-row:last-child{ border-bottom:none; }
+  .et-row b{ font-size:15px; }
+  .et-head{ background:var(--paper-2); font-weight:700; color:var(--night); }
+  .et-row.warn{ background:#fff1e6; color:#8a3b00; font-weight:700; }
+  .et-row.ok{ background:#e8f6ef; color:#0b5e3f; font-weight:700; }
   .elec-verdict{ margin-top:10px; border-radius:10px; padding:8px 10px; font-size:13px; line-height:1.7; }
   .elec-verdict.ok{ background:#e8f6ef; color:#0b5e3f; }
   .elec-verdict.warn{ background:#fff1e6; color:#8a3b00; }
@@ -937,7 +944,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-24b'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-24c'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -3446,24 +3453,36 @@ function renderElecCard(){
   const lastC = f.charges[f.charges.length-1];
   let html = `<div class="elec-head"><span class="icon3d sm">⚡</span><b>كارت الكهرباء</b></div>`;
   if(f.balNow !== null){
-    const low = f.daysLeft !== undefined && f.daysLeft < f.daysToEnd;
+    const tm = d=> d.toLocaleTimeString('ar-EG', {hour:'numeric', minute:'2-digit'});
+    const bal = Math.max(0, f.balNow);
     html += `<div class="elec-main">
-        <div><span class="elec-lbl">الرصيد دلوقتي تقريبًا</span><b class="num ${f.balNow <= 0 ? 'neg' : ''}">${fmt(Math.max(0, Math.round(f.balNow)))}</b><small>جنيه</small></div>
-        ${f.rate ? `<div><span class="elec-lbl">بيصرف في اليوم</span><b class="num">${fmt1(f.rate)}</b><small>جنيه</small></div>` : ''}
-        ${f.daysLeft !== undefined ? `<div><span class="elec-lbl">هيخلص تقريبًا</span><b class="elec-date">${f.balNow <= 0 ? 'خلص!' : dt(f.runOut)}</b><small>${f.balNow <= 0 ? '' : 'بعد ' + fmt1(f.daysLeft) + ' يوم'}</small></div>` : ''}
+        <div><span class="elec-lbl">معاك دلوقتي تقريبًا</span><b class="num ${f.balNow <= 0 ? 'neg' : ''}">${fmt(Math.round(bal))}</b><small>جنيه</small></div>
+        ${f.rate ? `<div><span class="elec-lbl">بيصرف</span><b class="num">${fmt2(f.rate / 24)}</b><small>جنيه في الساعة · ${fmt1(f.rate)} في اليوم</small></div>` : ''}
+        ${f.daysLeft !== undefined ? `<div><span class="elec-lbl">يكفي لحد</span><b class="elec-date">${f.balNow <= 0 ? 'خلص!' : escapeHtml(dt(f.runOut)) + '<br>الساعة ' + escapeHtml(tm(f.runOut))}</b><small>${f.balNow <= 0 ? '' : 'كمان ' + fmt1(f.daysLeft) + ' يوم'}</small></div>` : ''}
       </div>`;
     if(f.topUp !== undefined){
-      html += low
-        ? `<div class="elec-verdict warn">⚠️ مش هيكفي لآخر الشهر — <b>اشحن ${fmt(f.topUp)} جنيه</b> عشان يوصل لآخر الشهر (فاضل ${fmt1(f.daysToEnd)} يوم محتاجين ${fmt(Math.ceil(f.needMonth))})</div>`
-        : `<div class="elec-verdict ok">✓ الموجود يكفي لآخر الشهر (فاضل ${fmt1(f.daysToEnd)} يوم محتاجين ${fmt(Math.ceil(f.needMonth))}) — هيفضل حوالي ${fmt(Math.floor(f.balNow - f.needMonth))}</div>`;
-      html += `<div class="elec-foot">الشهر الجاي (${f.nextDays} يوم) محتاج تقريبًا <b class="num">${fmt(f.nextMonth)}</b> جنيه.</div>`;
+      const needBoth = Math.max(0, Math.ceil(f.needMonth + f.nextMonth - bal));
+      const left = Math.floor(bal - f.needMonth);
+      html += `<div class="elec-table">
+          <div class="et-row et-head"><span>لحد آخر الشهر (${fmt1(f.daysToEnd)} يوم)</span><span></span></div>
+          <div class="et-row"><span>محتاج</span><b class="num">${fmt(Math.ceil(f.needMonth))}</b></div>
+          <div class="et-row"><span>معاك</span><b class="num">${fmt(Math.round(bal))}</b></div>
+          <div class="et-row ${f.topUp > 0 ? 'warn' : 'ok'}"><span>${f.topUp > 0 ? '⚠️ اشحن' : '✓ مش محتاج تشحن'}</span><b class="num">${f.topUp > 0 ? fmt(f.topUp) : 'هيفضل ' + fmt(left)}</b></div>
+          <div class="et-row et-head"><span>الشهر الجاي كله (${f.nextDays} يوم)</span><b class="num">${fmt(f.nextMonth)}</b></div>
+          <div class="et-row"><span>عشان يكفي لآخر الشهر الجاي اشحن</span><b class="num">${fmt(needBoth)}</b></div>
+        </div>`;
     } else if(!f.rate){
-      html += `<div class="elec-foot">سجّل قراءة تانية للعداد بعد كام يوم عشان أحسب بيصرف كام في اليوم.</div>`;
+      html += `<div class="elec-foot">سجّل قراءة تانية للعداد بعد كام ساعة أو يوم عشان أحسب بيصرف كام.</div>`;
     }
-    const tm = d=> d.toLocaleTimeString('ar-EG', {hour:'numeric', minute:'2-digit'});
-    html += `<div class="elec-foot">آخر قراءة: <b class="num">${fmt(Number(f.lastRead.bal))}</b> يوم ${escapeHtml(dt(parseAt(f.lastRead.at)))} الساعة ${escapeHtml(tm(parseAt(f.lastRead.at)))}${lastC ? ' · آخر شحنة ' + fmt(lastC.amount) + ' يوم ' + shortDate(lastC.date) : ''}</div>
-      <div class="elec-foot">${f.source==='readings' ? `المعدل من أول قراءة (${escapeHtml(shortDate(f.reads[0].at.slice(0,10)))}) لآخر قراءة — ${fmt1(f.mm.span)} يوم، اتصرف فيهم ${fmt(Math.round(f.mm.pts[f.mm.pts.length-1].U))} جنيه.` : f.source==='charges' ? 'المعدل تقريبي من الشحنات اللي فاتت — هيتظبط من قراءات العداد أول ما يبقى فيه قراءتين.' : ''}</div>
-      ${f.mm && f.mm.bad ? `<div class="elec-verdict warn">⚠️ الرصيد زاد بين قراءتين من غير شحنة متسجّلة — اتأكد إن كل شحنات الكهرباء متسجّلة في المصروفات.</div>` : ''}
+    html += `<div class="elec-foot">آخر قراءة: <b class="num">${fmt(Number(f.lastRead.bal))}</b> يوم ${escapeHtml(dt(parseAt(f.lastRead.at)))} الساعة ${escapeHtml(tm(parseAt(f.lastRead.at)))}${lastC ? ' · آخر شحنة ' + fmt(lastC.amount) + ' يوم ' + shortDate(lastC.date) : ''}</div>`;
+    if(f.source==='readings'){
+      const hrs = f.mm.span * 24, used = f.mm.pts[f.mm.pts.length-1].U;
+      const first = f.reads[0];
+      html += `<div class="elec-foot">الحساب: من أول قراءة (${fmt(Number(first.bal))} يوم ${escapeHtml(shortDate(first.at.slice(0,10)))} الساعة ${escapeHtml(tm(parseAt(first.at)))}) لآخر قراءة = <b>${fmt1(hrs)} ساعة</b>، اتصرف فيهم <b>${fmt(Math.round(used))}</b> جنيه${(()=>{ const c = f.mm.charged(first.at.slice(0,10), f.lastRead.at.slice(0,10)); return c > 0 ? ' (ومعاهم شحنات بينهم ' + fmt(c) + ')' : ''; })()} ← ${fmt2(f.rate / 24)} في الساعة.</div>`;
+    } else if(f.source==='charges'){
+      html += `<div class="elec-foot">المعدل تقريبي من الشحنات اللي فاتت — هيتظبط من قراءات العداد أول ما يبقى فيه قراءتين.</div>`;
+    }
+    html += `${f.mm && f.mm.bad ? `<div class="elec-verdict warn">⚠️ الرصيد زاد بين قراءتين من غير شحنة متسجّلة — اتأكد إن كل شحنات الكهرباء متسجّلة في المصروفات.</div>` : ''}
       <div class="elec-foot">💡 سجّل قراءة آخر يوم في الشهر (أو أول يوم في الشهر الجاي) عشان كهرباء الشهر تتقفل فعلي في نصيب الساكن.</div>`;
   } else {
     html += `<div class="elec-foot">سجّل رصيد العداد (اللي ظاهر على الشاشة) عشان أقولك معاك كام وهيكفي لحد إمتى.${lastC ? ' لو فاكر الرصيد وقت آخر شحنة (' + shortDate(lastC.date) + ') اكتبه بتاريخها.' : ''}</div>`;
