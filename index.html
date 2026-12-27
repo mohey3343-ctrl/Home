@@ -944,7 +944,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-24d'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-27a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -1500,6 +1500,13 @@ function migrateState(opts){
   }
   if(!state.phones || typeof state.phones !== 'object'){ state.phones = {}; changed = true; }
   if(!Array.isArray(state.meterReadings)){ state.meterReadings = []; changed = true; }
+  // نظافة السلم: مرة واحدة بنشيل المبلغ الثابت عشان تتحسب باللي اتصرف فعلًا (وتقدر ترجّع ثابت من الإعدادات)
+  if(!state.settings.stairsActualV1){
+    const k = (state.settings.expenseKinds||[]).find(x=> x.key==='stairs');
+    if(k) delete k.fixedMonthly;
+    state.settings.stairsActualV1 = true;
+    changed = true;
+  }
   {
     // الرصيد الافتتاحي الإجمالي = مجموع افتتاحي الخزن (لو نسخة قديمة غيّرت الإجمالي، الفرق بيروح على الخزنة الأولى)
     const accs = state.settings.accounts;
@@ -3040,7 +3047,7 @@ function computeMonthExpenses(monthKey){
 const DEFAULT_EXPENSE_KINDS = [
   {key:'water',       label:'مياه',             icon:'💧', split:'all', method:'water'},
   {key:'electricity', label:'كهرباء',           icon:'⚡', split:'mixed', allPct:70, method:'electricity'},
-  {key:'stairs',      label:'نظافة سلم',        icon:'🧹', split:'all', fixedMonthly:1200},
+  {key:'stairs',      label:'نظافة سلم',        icon:'🧹', split:'all'},   // باللي اتصرف فعلًا في الشهر
   {key:'elevator',    label:'صيانة أسانسير',    icon:'🛗', split:'elevator'},
   {key:'pump',        label:'صيانة موتور مياه', icon:'⚙️', split:'all'},
   {key:'maintenance', label:'صيانة عامة',       icon:'🔧', split:'all'},
