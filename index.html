@@ -922,6 +922,7 @@
     <button id="btnRefresh" style="font-size:10.5px; padding:5px 10px; border-radius:8px; border:1px solid rgba(255,255,255,.5); background:rgba(255,255,255,.22); color:#fff; font-weight:700; font-family:inherit; cursor:pointer;">🔄 تحديث</button>
     <button id="btnExport" style="font-size:10.5px; padding:5px 10px; border-radius:8px; border:1px solid rgba(255,255,255,.28); background:rgba(255,255,255,.10); color:#dceaff; font-family:inherit; cursor:pointer;">⬇️ نزّل نسخة احتياطية</button>
     <button id="btnImport" style="font-size:10.5px; padding:5px 10px; border-radius:8px; border:1px solid rgba(255,255,255,.28); background:rgba(255,255,255,.10); color:#dceaff; font-family:inherit; cursor:pointer;">⬆️ استرجاع من ملف</button>
+    <span id="appVersionTag" style="align-self:center; font-size:10px; color:#bfb8ee;"></span>
     <input type="file" id="importFile" accept=".json,application/json" style="display:none">
   </div>
 </div>
@@ -944,7 +945,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-30a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-30b'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -1645,9 +1646,9 @@ async function refreshNow(btn){
     migrateState();
     renderAll();
     setSyncStatus('🟢 اتحدّث من جوجل شيت ' + new Date().toLocaleTimeString('ar-EG'));
-    showToast('✓ اتحدّث — دي آخر بيانات');
     checkUnsavedEdits();
-    checkAppVersion();
+    const v = await checkAppVersion();
+    showToast('✓ اتحدّث — دي آخر بيانات' + (v === 'latest' ? '\n✓ وانت على آخر نسخة من البرنامج' : ''));
   } finally {
     if(btn){ btn.disabled = false; btn.textContent = label; }
   }
@@ -1665,13 +1666,17 @@ async function reloadFromRemote(){
   checkUnsavedEdits();
   return true;
 }
+// بيرجّع 'latest' (انت على آخر نسخة) أو 'new' (فيه نسخة أحدث) أو null (مش عارف يتأكد)
 async function checkAppVersion(){
   try{
     const res = await fetch(location.href.split('#')[0], {cache:'no-store'});
-    if(!res.ok) return;
+    if(!res.ok) return null;
     const m = (await res.text()).match(/const APP_VERSION = '([^']+)'/);
-    if(m && m[1] !== APP_VERSION && confirm('فيه نسخة جديدة من البرنامج على الموقع. تفتحها دلوقتي؟\n(هتحتاج تكتب الرمز السري تاني)')) location.reload();
-  }catch(e){}
+    if(!m) return null;
+    if(m[1] === APP_VERSION) return 'latest';
+    if(confirm('فيه نسخة جديدة من البرنامج على الموقع. تفتحها دلوقتي؟\n(هتحتاج تكتب الرمز السري تاني)')) location.reload();
+    return 'new';
+  }catch(e){ return null; }
 }
 
 /* ---------------- حركات اتسجّلت على الجهاز وما وصلتش لجوجل شيت ----------------
@@ -6377,6 +6382,7 @@ document.getElementById('importFile').addEventListener('change', function(ev){
    تفضل فاضية بنعرض فورًا آخر نسخة متحفظة على الجهاز (عرض فقط، مفيش حفظ)، وفي نفس
    الوقت بنقرا من جوجل شيت، وأول ما يرد بنبدّل الشاشة بالبيانات الجديدة ونفتح الحفظ.
    قواعد الحماية زي ما هي: canWrite مش بيبقى true غير بعد قراءة ناجحة من الشيت. */
+{ const t = document.getElementById('appVersionTag'); if(t) t.textContent = 'نسخة ' + APP_VERSION; }
 // نسخة من البرنامج على الجهاز عشان يفتح من غير نت (sw.js)
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
