@@ -944,7 +944,7 @@
 
 <script>
 const STORE_KEY = 'building-finances-v1';
-const APP_VERSION = '2026-12-27a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
+const APP_VERSION = '2026-12-30a'; // بيتغيّر مع كل نسخة جديدة من البرنامج — زرار "تحديث" بيقارنه باللي على الموقع
 const MONTH_NAMES = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const FLOOR_ORDER = ['الأرضي','الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر','الثالث عشر'];
 const START_MONTH = '2026-08';
@@ -3335,13 +3335,11 @@ function computeMonthElectricity(key, mk){
     // (ب) بين أول وآخر قراءة: فعلي من العداد
     const a0 = ms > mm.t0 ? ms : mm.t0, a1 = me < mm.tn ? me : mm.tn;
     const actual = a1 > a0 ? Math.max(0, mm.U(a1) - mm.U(a0)) : 0;
-    // (ج) بعد آخر قراءة: تقدير بنفس المعدل
-    const postDays = Math.max(0, (me - (mm.tn > ms ? mm.tn : ms)) / 86400000);
-    const postEst = postDays * mm.rate;
-    const estDays = preDays + postDays;
+    // (ج) بعد آخر قراءة: مش بيتحسب لسه — زي نظافة السلم، اللي اتصرف فعلًا بس. كل قراءة جديدة بتزوّده، والشهر بيتقفل بقراءة بعد آخره
+    const pending = me > mm.tn;
     r = {method:'meter', pre, preFrom: ms < mm.t0 ? ms : null, preTo: mm.t0 < me ? mm.t0 : me,
-         actual, from: a1 > a0 ? a0 : null, to: a1 > a0 ? a1 : null,
-         estimate: preEst + postEst, estDays, rate: mm.rate, final: estDays < 0.01, daysInMonth: dim, cardAmount: pre + actual + preEst + postEst};
+         actual, from: a1 > a0 ? a0 : null, to: a1 > a0 ? a1 : null, lastAt: mm.tn,
+         estimate: preEst, estDays: preDays, rate: mm.rate, final: !pending, pending, daysInMonth: dim, cardAmount: pre + actual + preEst};
     r.extras = extras;
     r.total = r.cardAmount + extraTotal;
     return r;
@@ -3853,9 +3851,10 @@ function showSharesPopup(){
         html += `<div class="pp-note">محسوبة من قراءات عداد الكارت: اللي اتصرف فعلًا جوه الشهر.</div>`;
         if(r.pre > 0) html += row('من الشحنات — من ' + d(r.preFrom) + ' لـ ' + d(r.preTo), fmt(r.pre), '', 'قبل أول قراءة للعداد: كل شحنة على الأيام لحد الشحنة اللي بعدها');
         if(r.actual > 0) html += row('فعلي من العداد — من ' + d(r.from) + ' لـ ' + d(new Date(r.to.getTime() - 1)), fmt(r.actual), '');
-        if(r.estimate > 0) html += row('تقدير — ' + fmt1(r.estDays) + ' يوم مالهمش قراءة', fmt(r.estimate), '', 'بمعدل ' + fmt1(r.rate) + ' جنيه في اليوم');
-        html += row('كهرباء الكارت في ' + monthLabel(s.mk), fmt(r.cardAmount), 'total', r.final ? '✓ اتقفل فعلي' : (r.estimate > 0 ? `${fmt(r.pre + r.actual)} فعلي + ${fmt(r.estimate)} تقدير` : ''));
-        if(!r.final) html += `<div class="pp-foot">لما تتسجّل قراءة للعداد بعد آخر الشهر، الشهر بيتقفل فعلي لوحده.</div>`;
+        if(r.estimate > 0) html += row('تقدير — ' + fmt1(r.estDays) + ' يوم قبل أول قراءة مالهمش شحنة بعدهم', fmt(r.estimate), '', 'بمعدل ' + fmt1(r.rate) + ' جنيه في اليوم');
+        const lastTxt = r.lastAt.getDate() + '/' + (r.lastAt.getMonth()+1) + ' الساعة ' + r.lastAt.toLocaleTimeString('ar-EG', {hour:'numeric', minute:'2-digit'});
+        html += row('كهرباء الكارت في ' + monthLabel(s.mk), fmt(r.cardAmount), 'total', r.final ? '✓ اتقفل فعلي' : 'اللي اتصرف لحد آخر قراءة (' + lastTxt + ')');
+        if(r.pending) html += `<div class="pp-foot">ده اللي اتصرف فعلًا لحد آخر قراءة للعداد. كل قراءة جديدة بتزوّده، وأول قراءة بعد آخر الشهر بتقفل الشهر.</div>`;
       } else {
         html += `<div class="pp-note">لسه مفيش شحنتين بتاريخين مختلفين عشان نحسب متوسط اليوم، فبنستخدم الشحنات اللي اتدفعت فعلًا في الشهر ده.</div>`;
         html += r.charges.map(c=> row(escapeHtml(c.note), fmt(c.amount), '', escapeHtml(c.date))).join('');
